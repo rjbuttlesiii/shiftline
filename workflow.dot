@@ -1,0 +1,17 @@
+digraph Routing {
+graph [bgcolor="#F3F5F4" pad=.35 nodesep=.28 ranksep=.42];
+node [shape=box style="rounded,filled" color="#C4DCD5" fillcolor="#DFF6EC" fontname="DejaVu Sans" fontsize=12 margin="0.18,0.12" fontcolor="#102E39"];
+edge [color="#59757B" fontname="DejaVu Sans" fontsize=10 fontcolor="#355760" arrowsize=.65];
+request [label="Request type" fillcolor="#102E39" fontcolor=white];
+hours [label="Weekday, 08:00 ≤ time < 17:00\nand no holiday?" fillcolor=white];
+impact [label="Entire office affected?" fillcolor=white];
+lookup [label="Monthly SQL roster\nreturns a team?" fillcolor=white];
+request -> "Billing queue" [label="Billing"];
+request -> hours [label="Network / Access"];
+hours -> "Service desk" [label="Yes"];
+hours -> impact [label="No"];
+impact -> "Callback queue" [label="No"];
+impact -> lookup [label="Yes"];
+lookup -> "On-call team" [label="Yes"];
+lookup -> "Supervisor review" [label="No"];
+}

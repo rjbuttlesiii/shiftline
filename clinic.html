@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiftline · Routing lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#142f39;font:15px/1.5 system-ui,sans-serif}
+header{background:#102e39;color:white}nav,main{width:min(1060px,92%);margin:auto}nav,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+nav{height:68px}strong{font-size:21px;letter-spacing:-.6px}i{color:#8dedcf;margin-right:10px;font-style:normal}small,.cap{font:bold 11px/1.5 monospace;letter-spacing:1.4px;text-transform:uppercase}
+small{color:#a5e7d8}.cap{color:#106656}h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1.5px;margin:26px 0 0}p{margin:3px 0 16px;color:#516672}
+button,select,input{font:inherit;border:1px solid #cad6d6;border-radius:8px;background:white;color:inherit;padding:10px 12px}
+button{cursor:pointer;font-size:14px;font-weight:600}button:hover{background:#dff4ed;border-color:#147958}
+#examples{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}#examples button{border-radius:30px;padding:7px 15px}
+.grid{display:grid;grid-template-columns: 4fr 5fr;gap:18px}section,form{background:white;border:1px solid #dae3e2;padding:24px;border-radius:16px}
+[hidden]{display:none!important}label{display:block;font-weight:600;font-size:14px;margin:15px 0 0}select,input{display:block;width:100%;margin-top:5px;font-weight:400;min-height:44px}
+.row label{flex:1;min-width:130px}h2{font-size:21px;margin:0;letter-spacing:-.6px}
+#result{background:#dff6ec;padding:17px 20px;border-radius:10px;margin-bottom:20px}#target{font-size:26px;margin:4px 0;line-height:1.2}
+#save{background:#106657;color:white;width:100%;margin-top:20px}#save:hover{background:#0a5144}button:disabled{opacity:.6}
+ol{padding:0;margin:13px 0 0;list-style:none;counter-reset:step}li{counter-increment:step;position:relative;padding:0 0 14px 40px;font-size:14px}
+li:before{content:counter(step);position:absolute;left:0;top:0;border-radius:50%;background:#e9eff4;width:27px;line-height:27px;text-align:center;font-weight:700;color:#28485b}
+li span{display:block;color:#50636d}#log{margin:18px 0 36px}#history div{border-top:1px solid #e3ecea;padding:12px 0}#history{margin-top:14px;color:#516672;font-size:14px}
+#status{font-size:13px;padding-top:7px;color:#106656}#action{font-size:14px} @media(max-width:750px){.grid{grid-template-columns:1fr}form,section{padding:18px}nav small{font-size:9px}}
+a{color:#a5e7d8}details{margin-top:14px;background:#fff4cc;padding:12px;border-radius:9px}
+summary{cursor:pointer;font-weight:600}#fields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#msg{margin:8px 0 0}#roster{background:#eff4f7}#dial{font:600 17px monospace}
+</style>
+<header><nav><strong><i>⑂</i>Shiftline</strong><a href="/">IT routing lab →</a></nav></header>
+<main><h1>Clinic answering service</h1><p>Practice a handoff with fictional data. No calls or messages are sent.</p>
+<div id="examples"></div>
+<div class="grid"><form id="call"><h2>Caller screening</h2>
+<div class="row"><label>Clinic<select id="site"><option>Harbor</option><option>Grove</option></select></label>
+<label>Call type<select id="topic"></select></label></div>
+<div id="fields"></div>
+<div class="row"><label>Local date<input required type="date" id="day" min="2027-01-01" max="2027-12-31"></label>
+<label>Local time<input required type="time" id="clock"></label></div>
+<details><summary>Office information</summary><div id="info"></div></details>
+<button id="save">Save simulated message</button><div role="status" id="status"></div></form>
+<section><div id="result" aria-live="polite"><div class="cap">Destination</div><h2 id="target"></h2><div id="dial"></div></div>
+<h2>Agent guidance</h2><ol id="trail"></ol>
+<div class="cap">Message preview</div><p id="msg"></p>
+<details id="roster"><summary>Active on-call schedule</summary><div id="shifts"></div></details></section></div>
+<section id="log"><div class="row"><h2>Recent messages</h2><span class="cap">Last 5 · Session only</span></div><div id="history"></div></section></main>
+<script>
+const questions=__QUESTIONS__, el=id=>document.getElementById(id);
+for(const topic of Object.keys(questions))el('topic').add(new Option(topic));
+function build(){
+ el('fields').replaceChildren();
+ for(const [key,options] of Object.entries(questions[el('topic').value])){
+  const label=document.createElement('label'),select=document.createElement('select');
+  label.textContent=key;select.name=key;
+  for(const value of options)select.add(new Option(value));
+  label.append(select);el('fields').append(label)
+ }
+}
+function lines(id,values,tag='div'){
+ el(id).replaceChildren(...values.map(value=>{const n=document.createElement(tag);n.textContent=value;return n}))
+}
+let sequence=0;
+async function preview(save=false){
+ const token=++sequence;
+ el('save').disabled=true;
+ for(const key of ['target','dial','msg','trail','info','shifts','status'])el(key).textContent='';
+ const data={site:el('site').value,topic:el('topic').value,stamp:el('day').value+' '+el('clock').value,answers:Object.fromEntries(new FormData(el('call')))};
+ try{
+ const res=await fetch(save?'/clinic/save':'/clinic/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const r=await res.json();if(token!==sequence)return;
+ if(!res.ok)throw Error(r.error);
+ el('target').textContent=r.target;
+ el('dial').textContent=r.dial?'Simulated dial · '+r.dial:'No dialing required';
+ lines('trail',r.trace,'li');el('msg').textContent=r.summary;
+ lines('info',[r.office.name+' · '+r.office.address,r.office.phone,'Mon–Fri 08:00–17:00 · Closed Jan 1 and Dec 24']);
+ lines('shifts',r.roster.length?r.roster.map(s=>(s.priority===1?'Primary':'Backup')+' · '+s.provider+' · '+s.phone+' · '+s.start+' to '+s.stop):['No active shift']);
+ lines('history',r.history.length?r.history:['Save a scenario to compare handoffs.']);
+ if(r.saved)el('status').textContent='Saved message #'+r.saved;
+ el('save').disabled=false
+ }catch(e){if(token===sequence)el('target').textContent=e.message}
+}
+el('call').oninput=e=>{if(e.target===el('topic'))build();preview()};
+el('call').onsubmit=e=>{e.preventDefault();preview(true)};
+for(const [label,date,time,topic,site] of [
+ ['Office open','01-04','16:59'],['After hours','01-04','17:00'],['Next rotation','01-11','17:00'],
+ ['Weekend lab','01-09','11:00','Lab'],['Billing','01-09','11:00','Billing'],['Missing coverage','02-06','11:00','Patient','Grove']]){
+ const b=document.createElement('button');b.textContent=label;
+ b.onclick=()=>{el('site').value=site||'Harbor';el('topic').value=topic||'Patient';el('day').value='2027-'+date;el('clock').value=time;build();preview()};
+ el('examples').append(b)
+}
+el('examples').children[1].click();
+</script></html>

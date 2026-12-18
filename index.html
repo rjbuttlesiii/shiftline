@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiftline · Routing lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#142f39;font:15px/1.5 system-ui,sans-serif}
+header{background:#102e39;color:white}nav,main{width:min(1060px,92%);margin:auto}nav,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+nav{height:68px}strong{font-size:21px;letter-spacing:-.6px}i{color:#8dedcf;margin-right:10px;font-style:normal}small,.cap{font:bold 11px/1.5 monospace;letter-spacing:1.4px;text-transform:uppercase}
+small{color:#a5e7d8}.cap{color:#106656}h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1.5px;margin:26px 0 0}p{margin:3px 0 16px;color:#516672}
+button,select,input{font:inherit;border:1px solid #cad6d6;border-radius:8px;background:white;color:inherit;padding:10px 12px}
+button{cursor:pointer;font-size:14px;font-weight:600}button:hover{background:#dff4ed;border-color:#147958}
+#examples{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}#examples button{border-radius:30px;padding:7px 15px}
+.grid{display:grid;grid-template-columns: 4fr 5fr;gap:18px}section,form{background:white;border:1px solid #dae3e2;padding:24px;border-radius:16px}
+[hidden]{display:none!important}label{display:block;font-weight:600;font-size:14px;margin:15px 0 0}select,input{display:block;width:100%;margin-top:5px;font-weight:400;min-height:44px}
+.row label{flex:1;min-width:130px}h2{font-size:21px;margin:0;letter-spacing:-.6px}
+#result{background:#dff6ec;padding:17px 20px;border-radius:10px;margin-bottom:20px}#target{font-size:26px;margin:4px 0;line-height:1.2}
+#save{background:#106657;color:white;width:100%;margin-top:20px}#save:hover{background:#0a5144}button:disabled{opacity:.6}
+ol{padding:0;margin:13px 0 0;list-style:none;counter-reset:step}li{counter-increment:step;position:relative;padding:0 0 14px 40px;font-size:14px}
+li:before{content:counter(step);position:absolute;left:0;top:0;border-radius:50%;background:#e9eff4;width:27px;line-height:27px;text-align:center;font-weight:700;color:#28485b}
+li span{display:block;color:#50636d}#log{margin:18px 0 36px}#history div{border-top:1px solid #e3ecea;padding:12px 0}#history{margin-top:14px;color:#516672;font-size:14px}
+#status{font-size:13px;padding-top:7px;color:#106656}#action{font-size:14px} @media(max-width:750px){.grid{grid-template-columns:1fr}form,section{padding:18px}nav small{font-size:9px}}
+</style>
+<header><nav><strong><i>⑂</i>Shiftline</strong><a style="color:white" href="/clinic">Healthcare demo →</a><small>● Local simulation</small></nav></header>
+<main><h1>Call routing lab</h1><p>Change a detail to trace the next step. All data is fictional. No calls or messages are sent.</p>
+<div id="examples" aria-label="Sample scenarios"></div>
+<div class="grid"><form id="call"><h2>Call details</h2>
+<div class="row"><label>Office<select name="site"><option>Harbor</option><option>Grove</option></select></label>
+<label>Request<select name="topic"><option>Network</option><option>Access</option><option>Billing</option></select></label></div>
+<label id="scope">Who is affected?<select name="impact"><option value="Office">Entire office</option><option value="Individual">One person</option></select></label>
+<div class="row"><label>Local date<input type="date" name="date" min="2027-01-01" max="2027-12-31" required></label>
+<label>Local time<input type="time" name="time" required></label></div>
+<button id="save">Save simulated call</button><div id="status" role="status"></div>
+</form><section aria-live="polite"><div id="result"><div class="cap">Destination</div><h2 id="target"></h2><div id="action"></div></div><h2>Decision trail</h2><ol id="trail"></ol></section></div>
+<section id="log"><div class="row"><h2>Recent calls</h2><span class="cap">SQLite · Last 5 · Session only</span></div><div id="history"></div></section></main>
+<script>
+const el=id=>document.getElementById(id), form=el('call');
+let revision=0;
+function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+async function run(save=false){
+ const id=++revision, data=Object.fromEntries(new FormData(form));
+ el('scope').hidden=data.topic==='Billing';el('status').textContent='';
+ el('save').disabled=true;el('trail').replaceChildren();el('action').textContent='';el('target').textContent='Checking…';
+ try{
+ if(!form.checkValidity())throw Error('Choose a valid date and time in 2027.');
+ const res=await fetch(save?'/save':'/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const r=await res.json();if(id!==revision)return;
+ if(!res.ok)throw Error(r.error);
+ el('target').textContent=r.target;el('action').textContent=r.action;
+ for(const [title,description] of r.trace){const li=node('li','');li.append(node('b',title),node('span',description));el('trail').append(li)}
+ el('history').replaceChildren();
+ if(!r.history.length)el('history').textContent='Save two scenarios to compare their destinations.';
+ for(const h of r.history){const line=node('div',h.stamp+' · '+h.site+' / '+h.topic+' / '+h.impact+' → ');line.append(node('b',h.target));el('history').append(line)}
+ if(r.saved)el('status').textContent='Call #'+r.saved+' saved locally until the server stops.';
+ el('save').disabled=false;
+ }catch(err){if(id===revision){el('target').textContent='Preview unavailable';el('action').textContent=err.message}}
+}
+form.oninput=()=>run();form.onsubmit=e=>{e.preventDefault();run(true)};
+for(const [label,date,time,site,topic] of [
+ ['Before close','01-04','16:59'],['At closing','01-04','17:00'],['Weekend','01-09','11:00'],['Holiday','01-01','10:00'],['Next month','02-04','17:00'],['Missing coverage','02-06','12:00','Grove','Access']]){
+ const button=node('button',label);
+ button.onclick=()=>{for(const [key,value] of Object.entries({site:site||'Harbor',topic:topic||'Network',impact:'Office',date:'2027-'+date,time}))form.elements[key].value=value;run()};
+ el('examples').append(button)
+}
+el('examples').children[1].click();
+</script></html>
