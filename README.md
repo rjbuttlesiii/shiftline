@@ -1,44 +1,86 @@
 # Shiftline
 
-**An interactive healthcare call routing simulator** · Python 3.10+ · SQLite · JavaScript
+**Healthcare call routing simulator** · Python 3.10+ · SQLite · JavaScript
 
-A clinic closes at 5 p.m. An agent is taking an urgent call. Which number should appear, and what should the agent do if the schedule is ambiguous?
+At 4:59 p.m., an urgent call goes to the clinic. At 5:00 p.m., it goes to the on-call provider. What happens if the first slot on the schedule is empty, or two providers share the same rank?
 
-Shiftline shows the answer alongside the questions, office hours and shift assignments that produced it. All contacts and policies are fictional. The app makes no calls and sends no messages.
+Shiftline lets you change the call time, inspect the active roster and see why the routing decision changed. It uses fictional contacts and policies. It never places calls or sends messages.
 
-## Try it in one minute
+## Run locally
 
-Extract the project and double-click **Start.cmd** on Windows, or run `python app.py` in the project directory. Open the printed local address if the browser doesn't start automatically. No packages or accounts are needed.
+With Python 3.10 or newer installed, open a terminal in the project folder and run:
 
-| Select | Expected destination | What changed |
+```shell
+python app.py
+```
+
+On Windows, you can also double-click **Start.cmd**. If the browser doesn't open automatically, use the local address printed in the terminal. No third-party packages or accounts are required.
+
+### Try the clinic presets
+
+| Preset | Expected destination | Why |
 | --- | --- | --- |
-| Office open | Harbor office | Monday, January 4 at 4:59 p.m. |
-| After hours | Dr. Vale | Same call at 5:00 p.m. |
-| Next rotation | Dr. Reed | Same weekday and time, one week later |
-| Missing coverage | Supervisor review | Grove has no active primary for this date |
+| Office open | Harbor office | Monday, January 4, 2027 at 4:59 p.m. is within office hours. |
+| After hours | Dr. Vale | The same urgent call arrives at 5:00 p.m., when the office closes. |
+| Next rotation | Dr. Reed | The call arrives one week later, after the roster changes. |
+| Missing coverage | Supervisor review | Grove has no active shift on February 6 at 11:00 a.m. |
 
-Save each simulated message to compare the last five decisions. Switch from **Weekend lab** to **Billing** to see the questions change. Open **Office information** to inspect clinic details. Stop the server with Ctrl+C to clear the session.
+Save the first two calls to compare their summaries. Switch from **Weekend lab** to **Billing** to see how the questions change. Expand **Office information** to inspect the clinic details.
 
-## Why the schedule stays in the background
+The five most recent saved decisions are visible in the session history. Browser tabs share one temporary database. Press Ctrl+C in the terminal to stop the server and clear the session. Use fictional data only.
 
-In my Amtelco work, agents could look at a schedule, but the workflow usually supplied the number they needed. Shiftline recreates that interaction. The agent sees the destination first and can expand the underlying roster to verify it.
+## How on-call priority works
 
-The demo checks department-specific queues first, then staffing hours, then urgency. Only urgent after-hours calls require a unique primary provider. A shift includes its starting minute and excludes its ending minute. If two primary assignments overlap, the app withholds the number. Backup contacts are shown for reference.
+In my work with Amtelco, a gap in a numbered schedule could cause an escalation to skip people who were still available. I used that problem to design a smaller exercise for Shiftline. Given the active shifts at one point in time, which provider should the operator see?
 
-## How it works
+Office, billing and records requests go to their department queues. Patient, lab and pharmacy calls go to the office during staffed hours. Outside those hours, nonurgent calls wait until the next business day. Urgent calls use the following rule.
 
-1. [The form](clinic.html) rebuilds its questions when the call type changes.
-2. [The local server](app.py) accepts a preview or save request. Both paths recalculate the decision.
-3. [The rules](clinic.py) validate the answers against the selected call type and query [SQLite](schema.sql) for office details, closures and coverage.
-4. The agent sees a prompt and a message preview. Only a save writes the summary to the session log.
+**Find the smallest active priority number and count how many assignments share it.** The number must identify exactly one assignment before Shiftline recommends a contact.
 
-Run `python -m unittest -v` from the project directory. [Clinic tests](test_clinic.py) check routing, form validation, coverage conflicts and saved history. [IT tests](test_routing.py) exercise the separate IT routing lab.
+| Active priorities | Decision | Reason |
+| --- | --- | --- |
+| 1, 2 | Select priority 1 | One assignment has the lowest number. |
+| 2, 4 | Select priority 2 | A gap at rank 1 does not block coverage. |
+| 2, 2, 4 | Supervisor review | Two assignments tie at the best available rank. |
+| None | Supervisor review | The clinic has no active coverage. |
+
+Both review paths leave the destination phone number blank. The final prompt tells the operator whether coverage is missing or assignments conflict. The roster labels ranks above 1 as **Backup**, even when one of those providers is the selected destination.
+
+Each preview or save evaluates one simulated timestamp. Shifts include their start time and exclude their end time. Shiftline does not track unanswered attempts or automatically advance through an escalation chain.
+
+## Code guide
+
+- [clinic.html](clinic.html) builds the questions for each call type and displays the destination, roster and decision trace.
+- [app.py](app.py) serves the local interface and recalculates the decision for previews and saves.
+- [clinic.py](clinic.py) validates answers, checks office hours and resolves the active priority. Only a save writes a message summary.
+- [schema.sql](schema.sql) defines the SQLite tables and loads fictional clinics, shifts, closures and IT coverage.
+
+## Tests
+
+Run the full suite from the project directory:
+
+```shell
+python -m unittest -v
+```
+
+The 16 tests cover [clinic routing](test_clinic.py) and the [IT lab](test_routing.py). To run just the three priority and coverage tests:
+
+```shell
+python -m unittest -v test_clinic.ClinicTests.test_missing_priority_one test_clinic.ClinicTests.test_conflicting_priorities test_clinic.ClinicTests.test_empty_schedule
+```
+
+| Test | What it verifies |
+| --- | --- |
+| `test_missing_priority_one` | A lone priority 2 provider supplies the expected phone number. |
+| `test_conflicting_priorities` | Two overlapping priority 2 shifts produce supervisor review with a blank number. |
+| `test_empty_schedule` | An empty roster produces supervisor review, a blank number and a missing-coverage explanation. |
+| `test_exact_shift_change_on_closed_day` | At a weekend handoff, the selected provider changes from Dr. Vale at 7:59 a.m. to Dr. Reed at 8:00 a.m. |
+
+**Why the conflict test uses different start times.** SQLite requires each combination of clinic, start time and priority to be unique. Two otherwise identical assignments starting at midnight failed during setup. Starting the second shift at 1:00 a.m. lets both records coexist and overlap at 11:00 a.m., so the test reaches the routing decision.
 
 ## Scope and authorship
 
-This AI-assisted educational reconstruction draws on Robert Buttles’s professional experience designing and testing Amtelco workflows. AI generated the demonstration code and tests. The Python implementation, sample data and policies are specific to this project. No employer exports or real patient records are included.
-
-The app is a local simulation for one user. Tabs share the same temporary database. Use fictional scenarios only.
+I’m Robert Buttles. I based this educational simulation on my experience designing and testing Amtelco workflows. AI generated the initial demonstration code and tests. With AI guidance, I [changed the priority rule and added three regression tests](https://github.com/rjbuttlesiii/shiftline/commit/efa312aac85e8a3d4939ec1f092dbf2b39a7b326), corrected the overlapping-shift test data and ran the suite locally. The project contains no employer exports or patient records.
 
 ## Optional IT routing lab
 
