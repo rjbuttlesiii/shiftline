@@ -43,14 +43,18 @@ def evaluate(db, data, save=False):
         target = 'Next business day'
         prompt = 'Explain that the office will review the message on its next business day.'
     else:
-        primary = [r for r in roster if r['priority']==1]
+        lowest_priority = min((r['priority'] for r in roster), default=None)
+        primary = [r for r in roster if r['priority']==lowest_priority]
         trace.append(f"Urgent · {len(primary)} active primary assignments")
         if len(primary)==1:
             target, dial = primary[0]['provider'], primary[0]['phone']
             prompt = 'Advise the caller that the message will go to the on-call provider.'
+        elif len(primary)==0:
+            target = 'Supervisor review'
+            prompt = 'Verify missing coverage with a supervisor before proceeding with caller.'
         else:
             target = 'Supervisor review'
-            prompt = 'Verify coverage with a supervisor before promising a callback.'
+            prompt = 'Conflicting on-call assignments detected. Contact a supervisor to correct the schedule.'
     trace.append(prompt)
     summary = ' · '.join([stamp,site,topic]+[f'{k} — {answers[k]}' for k in fields])
     summary += ' → '+target+(' · '+dial if dial else '')

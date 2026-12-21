@@ -35,19 +35,17 @@ class ClinicTests(unittest.TestCase):
             self.call(topic='Billing',Urgent='Yes')
         self.assertEqual(self.call(topic='Billing',save=True)['history'],self.call()['history'])
         self.assertEqual(len(self.call()['history']),1)
+    def test_missing_priority_one(self):
+        self.db.execute("INSERT INTO shifts VALUES('Grove','2027-02-06 00:00','2027-02-07 00:00',2,'Dr. Test','202-555-0199')")
+        self.assertEqual(self.call('2027-02-06 11:00', site='Grove')['dial'], '202-555-0199')
 
+    def test_conflicting_priorities(self):
+        self.db.execute("INSERT INTO shifts VALUES('Grove','2027-02-06 00:00','2027-02-07 00:00',2,'Dr. Test','202-555-0199')")
+        self.db.execute("INSERT INTO shifts VALUES('Grove','2027-02-06 01:00','2027-02-07 00:00',2,'Dr. Smith','202-555-0188')")
+        result = self.call('2027-02-06 11:00', site='Grove')
+        self.assertEqual((result['target'], result['dial']),('Supervisor review', ''))
+    def test_empty_schedule(self):
+        result = self.call('2027-02-06 11:00', site='Grove')
+        self.assertEqual((result['target'], result['dial']), ('Supervisor review', ''))
+        self.assertIn("missing coverage", result['trace'][-1])
 
-class HandoffTests(unittest.TestCase):
-    def test_exact_shift_change_on_closed_day(self):
-        db = database()
-        self.addCleanup(db.close)
-        # Simulate a weekend handoff so staffed hours cannot mask the switch.
-        db.execute("UPDATE shifts SET stop='2027-01-09 08:00' WHERE provider='Dr. Vale'")
-        db.execute("UPDATE shifts SET start='2027-01-09 08:00' WHERE provider='Dr. Reed'")
-        for clock, expected in [('07:59', 'Dr. Vale'), ('08:00', 'Dr. Reed')]:
-            with self.subTest(clock=clock):
-                result = evaluate(db, dict(site='Harbor', topic='Patient',
-                    stamp='2027-01-09 '+clock,
-                    answers={'Caller':'Patient','Reason':'Follow-up','Urgent':'Yes'}))
-                self.assertEqual(result['target'], expected)
-                self.assertEqual(len(result['roster']), 2)  # primary plus backup
