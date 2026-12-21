@@ -49,3 +49,18 @@ class ClinicTests(unittest.TestCase):
         self.assertEqual((result['target'], result['dial']), ('Supervisor review', ''))
         self.assertIn("missing coverage", result['trace'][-1])
 
+
+class HandoffTests(unittest.TestCase):
+    def test_exact_shift_change_on_closed_day(self):
+        db = database()
+        self.addCleanup(db.close)
+        # Simulate a weekend handoff so staffed hours cannot mask the switch.
+        db.execute("UPDATE shifts SET stop='2027-01-09 08:00' WHERE provider='Dr. Vale'")
+        db.execute("UPDATE shifts SET start='2027-01-09 08:00' WHERE provider='Dr. Reed'")
+        for clock, expected in [('07:59', 'Dr. Vale'), ('08:00', 'Dr. Reed')]:
+            with self.subTest(clock=clock):
+                result = evaluate(db, dict(site='Harbor', topic='Patient',
+                    stamp='2027-01-09 '+clock,
+                    answers={'Caller':'Patient','Reason':'Follow-up','Urgent':'Yes'}))
+                self.assertEqual(result['target'], expected)
+                self.assertEqual(len(result['roster']), 2)  # primary plus backup
