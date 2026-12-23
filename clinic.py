@@ -14,6 +14,12 @@ for topic in ('Patient','Lab','Pharmacy'):
 
 
 def evaluate(db, data, save=False):
+    """Validate one simulated call and return its routing decision and history.
+
+    Urgent calls outside office hours require a single assignment at the
+    lowest active rank. Missing or tied coverage goes to supervisor review.
+    Only save=True adds the call summary to the database.
+    """
     site, topic, stamp, answers = (data[k] for k in ('site','topic','stamp','answers'))
     office = db.execute('SELECT * FROM clinics WHERE name=?',(site,)).fetchone()
     moment = datetime.strptime(stamp,'%Y-%m-%d %H:%M')
@@ -44,12 +50,15 @@ def evaluate(db, data, save=False):
         prompt = 'Explain that the office will review the message on its next business day.'
     else:
         lowest_priority = min((r['priority'] for r in roster), default=None)
-        primary = [r for r in roster if r['priority']==lowest_priority]
-        trace.append(f"Urgent · {len(primary)} active primary assignments")
-        if len(primary)==1:
-            target, dial = primary[0]['provider'], primary[0]['phone']
+        matches = [r for r in roster if r['priority']==lowest_priority]
+        if lowest_priority is None:
+            trace.append("Urgent · No active assignments")
+        else:
+            trace.append(f"Urgent · Active rank {lowest_priority} · Assignments: {len(matches)}")
+        if len(matches)==1:
+            target, dial = matches[0]['provider'], matches[0]['phone']
             prompt = 'Advise the caller that the message will go to the on-call provider.'
-        elif len(primary)==0:
+        elif len(matches)==0:
             target = 'Supervisor review'
             prompt = 'Verify missing coverage with a supervisor before proceeding with caller.'
         else:
